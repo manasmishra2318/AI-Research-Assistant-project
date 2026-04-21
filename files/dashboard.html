@@ -1,0 +1,777 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Agentic AI Research Assistant</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=DM+Sans:wght@300;400;500;700&display=swap" rel="stylesheet" />
+<style>
+  /* ── Design tokens ──────────────────────────────── */
+  :root {
+    --bg:        #080b12;
+    --surface:   #0e1420;
+    --surface2:  #141b2a;
+    --border:    #1e2d45;
+    --accent:    #00e5ff;
+    --accent2:   #7c4dff;
+    --accent3:   #ff6b6b;
+    --gold:      #ffd166;
+    --text:      #dde6f0;
+    --muted:     #5a7090;
+    --green:     #39d98a;
+    --font-mono: 'Space Mono', monospace;
+    --font-body: 'DM Sans', sans-serif;
+    --radius:    10px;
+    --glow:      0 0 20px rgba(0,229,255,.18);
+  }
+
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--font-body);
+    font-size: 15px;
+    line-height: 1.6;
+    min-height: 100vh;
+  }
+
+  /* ── Animated grid background ── */
+  body::before {
+    content: '';
+    position: fixed; inset: 0; z-index: 0;
+    background-image:
+      linear-gradient(rgba(0,229,255,.03) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(0,229,255,.03) 1px, transparent 1px);
+    background-size: 40px 40px;
+    pointer-events: none;
+  }
+
+  /* ── Layout ── */
+  .app { position: relative; z-index: 1; max-width: 1100px; margin: 0 auto; padding: 32px 24px; }
+
+  /* ── Header ── */
+  header {
+    display: flex; align-items: center; gap: 16px;
+    margin-bottom: 40px;
+    padding-bottom: 24px;
+    border-bottom: 1px solid var(--border);
+  }
+  .logo-mark {
+    width: 48px; height: 48px; border-radius: 12px;
+    background: linear-gradient(135deg, var(--accent2), var(--accent));
+    display: grid; place-items: center; font-size: 22px; flex-shrink: 0;
+    box-shadow: var(--glow);
+  }
+  .logo-text h1 { font-family: var(--font-mono); font-size: 18px; color: var(--accent); letter-spacing: .04em; }
+  .logo-text p  { font-size: 12px; color: var(--muted); margin-top: 2px; }
+  .status-badge {
+    margin-left: auto;
+    display: flex; align-items: center; gap: 8px;
+    background: var(--surface2); border: 1px solid var(--border);
+    border-radius: 20px; padding: 6px 14px; font-size: 12px; color: var(--muted);
+  }
+  .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--green); animation: pulse 2s infinite; }
+  @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:.4} }
+
+  /* ── Architecture diagram ── */
+  .section-title {
+    font-family: var(--font-mono); font-size: 11px; text-transform: uppercase;
+    letter-spacing: .12em; color: var(--muted); margin-bottom: 16px;
+    display: flex; align-items: center; gap: 10px;
+  }
+  .section-title::after { content:''; flex:1; height:1px; background:var(--border); }
+
+  .arch {
+    display: grid; grid-template-columns: 1fr auto 1fr; gap: 0;
+    align-items: center; margin-bottom: 40px; overflow-x: auto;
+  }
+  .agent-col { display: flex; flex-direction: column; gap: 10px; }
+  .agent-card {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: var(--radius); padding: 14px 18px;
+    cursor: pointer; transition: all .2s; position: relative; overflow: hidden;
+  }
+  .agent-card::before {
+    content: ''; position: absolute; top: 0; left: 0; right: 0; height: 2px;
+    background: var(--accent); opacity: 0; transition: opacity .2s;
+  }
+  .agent-card:hover { border-color: var(--accent); transform: translateX(-3px); }
+  .agent-card:hover::before { opacity: 1; }
+  .agent-card.active { border-color: var(--accent); background: var(--surface2); }
+  .agent-card.active::before { opacity: 1; }
+  .agent-card.right:hover { transform: translateX(3px); }
+  .agent-name { font-family: var(--font-mono); font-size: 12px; color: var(--accent); }
+  .agent-role { font-size: 11px; color: var(--muted); margin-top: 3px; }
+  .agent-status { font-size: 10px; margin-top: 6px; }
+  .tag {
+    display: inline-block; padding: 2px 8px; border-radius: 4px; font-size: 10px;
+    font-family: var(--font-mono);
+  }
+  .tag-idle    { background: rgba(90,112,144,.15); color: var(--muted); }
+  .tag-working { background: rgba(0,229,255,.12);  color: var(--accent); }
+  .tag-done    { background: rgba(57,217,138,.12);  color: var(--green); }
+
+  /* ── Centre orchestrator ── */
+  .arch-center { display: flex; flex-direction: column; align-items: center; gap: 0; padding: 0 16px; }
+  .orch-box {
+    background: linear-gradient(135deg, rgba(124,77,255,.2), rgba(0,229,255,.15));
+    border: 1px solid var(--accent2); border-radius: 14px;
+    padding: 20px 24px; text-align: center; min-width: 140px;
+    position: relative;
+  }
+  .orch-icon { font-size: 28px; margin-bottom: 6px; }
+  .orch-name { font-family: var(--font-mono); font-size: 13px; color: var(--accent); }
+  .orch-sub  { font-size: 10px; color: var(--muted); margin-top: 3px; }
+
+  .connector {
+    display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 10px 0;
+  }
+  .conn-line { width: 2px; height: 20px; background: linear-gradient(var(--accent2), var(--accent)); opacity: .5; }
+  .conn-arrow { color: var(--accent); font-size: 10px; }
+
+  .h-connectors { display: flex; align-items: center; width: 100%; }
+  .h-line { flex: 1; height: 1px; background: var(--border); }
+
+  /* ── Input area ── */
+  .input-section {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: var(--radius); padding: 24px; margin-bottom: 28px;
+  }
+  .input-row { display: flex; gap: 12px; margin-top: 16px; }
+  .topic-input {
+    flex: 1; background: var(--bg); border: 1px solid var(--border);
+    border-radius: 8px; padding: 12px 16px; color: var(--text);
+    font-family: var(--font-body); font-size: 14px;
+    outline: none; transition: border-color .2s;
+  }
+  .topic-input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(0,229,255,.08); }
+  .topic-input::placeholder { color: var(--muted); }
+  .btn {
+    padding: 12px 24px; border-radius: 8px; border: none;
+    font-family: var(--font-mono); font-size: 12px; cursor: pointer;
+    transition: all .2s; letter-spacing: .04em;
+  }
+  .btn-primary {
+    background: linear-gradient(135deg, var(--accent2), var(--accent));
+    color: #000; font-weight: 700;
+  }
+  .btn-primary:hover { filter: brightness(1.15); transform: translateY(-1px); box-shadow: var(--glow); }
+  .btn-primary:disabled { opacity: .4; cursor: not-allowed; transform: none; }
+  .btn-ghost { background: transparent; border: 1px solid var(--border); color: var(--muted); }
+  .btn-ghost:hover { border-color: var(--accent); color: var(--accent); }
+
+  .quick-topics { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+  .chip {
+    padding: 5px 12px; border-radius: 16px; border: 1px solid var(--border);
+    background: var(--surface2); color: var(--muted); font-size: 12px;
+    cursor: pointer; transition: all .15s;
+  }
+  .chip:hover { border-color: var(--accent); color: var(--accent); background: rgba(0,229,255,.05); }
+
+  /* ── Pipeline progress ── */
+  .pipeline {
+    display: flex; gap: 0; margin-bottom: 28px; overflow-x: auto;
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: var(--radius); padding: 20px 24px;
+  }
+  .pipe-step { display: flex; align-items: center; gap: 0; flex: 1; min-width: 0; }
+  .pipe-node {
+    display: flex; flex-direction: column; align-items: center; gap: 6px;
+    min-width: 80px; position: relative;
+  }
+  .pipe-circle {
+    width: 36px; height: 36px; border-radius: 50%;
+    border: 2px solid var(--border); background: var(--bg);
+    display: grid; place-items: center; font-size: 14px;
+    transition: all .3s;
+  }
+  .pipe-circle.active  { border-color: var(--accent);  box-shadow: 0 0 12px rgba(0,229,255,.4); background: rgba(0,229,255,.08); }
+  .pipe-circle.done    { border-color: var(--green);   background: rgba(57,217,138,.1); }
+  .pipe-circle.pending { border-color: var(--border);  opacity: .5; }
+  .pipe-label { font-size: 10px; font-family: var(--font-mono); color: var(--muted); text-align: center; white-space: nowrap; }
+  .pipe-label.active { color: var(--accent); }
+  .pipe-label.done   { color: var(--green); }
+  .pipe-arrow {
+    flex: 1; height: 2px; background: var(--border); margin: 0 4px;
+    position: relative; top: -10px; transition: background .3s;
+    min-width: 20px;
+  }
+  .pipe-arrow.done { background: linear-gradient(90deg, var(--green), var(--accent)); }
+
+  /* ── Log stream ── */
+  .log-box {
+    background: var(--bg); border: 1px solid var(--border);
+    border-radius: var(--radius); font-family: var(--font-mono);
+    font-size: 12px; padding: 16px; height: 160px; overflow-y: auto;
+    margin-bottom: 28px; display: none;
+  }
+  .log-box.visible { display: block; }
+  .log-line { padding: 2px 0; color: var(--muted); line-height: 1.7; }
+  .log-line .ts { color: rgba(0,229,255,.4); margin-right: 10px; }
+  .log-line.info    .msg { color: var(--text); }
+  .log-line.success .msg { color: var(--green); }
+  .log-line.warn    .msg { color: var(--gold); }
+  .log-line.agent   .msg { color: var(--accent); }
+
+  /* ── Report output ── */
+  .report-box {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: var(--radius); padding: 28px; display: none;
+    animation: fadeUp .4s ease;
+  }
+  .report-box.visible { display: block; }
+  @keyframes fadeUp { from{opacity:0;transform:translateY(12px)} to{opacity:1;transform:none} }
+
+  .report-header {
+    display: flex; justify-content: space-between; align-items: flex-start;
+    margin-bottom: 24px; gap: 12px;
+  }
+  .report-meta { font-size: 12px; color: var(--muted); margin-top: 4px; }
+  .copy-btn {
+    padding: 8px 16px; background: var(--surface2);
+    border: 1px solid var(--border); border-radius: 6px;
+    color: var(--muted); font-size: 12px; font-family: var(--font-mono);
+    cursor: pointer; transition: all .2s; white-space: nowrap;
+  }
+  .copy-btn:hover { border-color: var(--accent); color: var(--accent); }
+
+  .report-content { line-height: 1.75; }
+  .report-content h1 { font-size: 20px; color: var(--accent); margin-bottom: 12px; font-family: var(--font-mono); }
+  .report-content h2 { font-size: 15px; color: var(--gold); margin: 22px 0 8px; font-family: var(--font-mono); border-bottom: 1px solid var(--border); padding-bottom: 6px; }
+  .report-content h3 { font-size: 13px; color: var(--accent2); margin: 14px 0 6px; }
+  .report-content p  { color: var(--text); margin-bottom: 10px; font-size: 14px; }
+  .report-content ul, .report-content ol { padding-left: 22px; margin-bottom: 10px; }
+  .report-content li { color: var(--text); font-size: 14px; margin-bottom: 4px; }
+  .report-content strong { color: var(--accent); }
+  .report-content blockquote { border-left: 3px solid var(--accent2); padding-left: 14px; color: var(--muted); font-style: italic; margin: 10px 0; }
+  .report-content table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 13px; }
+  .report-content th { background: var(--surface2); padding: 8px 12px; text-align: left; font-family: var(--font-mono); font-size: 11px; color: var(--muted); border: 1px solid var(--border); }
+  .report-content td { padding: 8px 12px; border: 1px solid var(--border); color: var(--text); }
+  .report-content code { background: var(--surface2); color: var(--accent); padding: 2px 6px; border-radius: 4px; font-size: 12px; }
+  .report-content hr { border: none; border-top: 1px solid var(--border); margin: 20px 0; }
+
+  /* ── Stats bar ── */
+  .stats-bar {
+    display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px;
+    margin-bottom: 28px; display: none;
+  }
+  .stats-bar.visible { display: grid; }
+  .stat-card {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: var(--radius); padding: 16px;
+  }
+  .stat-label { font-size: 10px; font-family: var(--font-mono); color: var(--muted); text-transform: uppercase; letter-spacing: .08em; }
+  .stat-value { font-size: 24px; font-family: var(--font-mono); color: var(--accent); margin-top: 4px; }
+  .stat-sub   { font-size: 11px; color: var(--muted); margin-top: 2px; }
+
+  /* Scrollbar */
+  ::-webkit-scrollbar { width: 6px; height: 6px; }
+  ::-webkit-scrollbar-track { background: var(--bg); }
+  ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+
+  @media (max-width: 700px) {
+    .arch { grid-template-columns: 1fr; }
+    .arch-center { display: none; }
+    .stats-bar { grid-template-columns: repeat(2, 1fr); }
+    .pipe-arrow { min-width: 10px; }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+
+  <!-- Header -->
+  <header>
+    <div class="logo-mark">🤖</div>
+    <div class="logo-text">
+      <h1>AGENTIC_RESEARCH</h1>
+      <p>Multi-agent AI research pipeline v1.0</p>
+    </div>
+    <div class="status-badge"><div class="dot"></div> System ready</div>
+  </header>
+
+  <!-- Architecture -->
+  <div class="section-title">Agent Architecture</div>
+  <div class="arch" id="arch">
+    <!-- Left agents -->
+    <div class="agent-col">
+      <div class="agent-card" id="card-researcher">
+        <div class="agent-name">🔍 Researcher</div>
+        <div class="agent-role">Information gathering · web search · source synthesis</div>
+        <div class="agent-status"><span class="tag tag-idle" id="status-researcher">IDLE</span></div>
+      </div>
+      <div class="agent-card" id="card-analyst">
+        <div class="agent-name">🧠 Analyst</div>
+        <div class="agent-role">Insight extraction · pattern recognition · SWOT</div>
+        <div class="agent-status"><span class="tag tag-idle" id="status-analyst">IDLE</span></div>
+      </div>
+    </div>
+
+    <!-- Centre: Orchestrator -->
+    <div class="arch-center">
+      <div class="orch-box" id="card-orchestrator">
+        <div class="orch-icon">⚙️</div>
+        <div class="orch-name">ORCHESTRATOR</div>
+        <div class="orch-sub">Plans · Delegates · Synthesises</div>
+      </div>
+      <div class="connector">
+        <div class="conn-line"></div>
+        <div class="conn-arrow">▲▼</div>
+        <div class="conn-line"></div>
+      </div>
+    </div>
+
+    <!-- Right agents -->
+    <div class="agent-col">
+      <div class="agent-card right" id="card-writer">
+        <div class="agent-name">✍️ Writer</div>
+        <div class="agent-role">Report drafting · narrative structure · Markdown</div>
+        <div class="agent-status"><span class="tag tag-idle" id="status-writer">IDLE</span></div>
+      </div>
+      <div class="agent-card right" id="card-critic">
+        <div class="agent-name">🔎 Critic</div>
+        <div class="agent-role">Quality assurance · scoring · revision feedback</div>
+        <div class="agent-status"><span class="tag tag-idle" id="status-critic">IDLE</span></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Pipeline -->
+  <div class="section-title">Pipeline</div>
+  <div class="pipeline" id="pipeline">
+    <div class="pipe-step">
+      <div class="pipe-node"><div class="pipe-circle pending" id="p0">📋</div><div class="pipe-label pending" id="pl0">Plan</div></div>
+      <div class="pipe-arrow" id="pa0"></div>
+    </div>
+    <div class="pipe-step">
+      <div class="pipe-node"><div class="pipe-circle pending" id="p1">🔍</div><div class="pipe-label pending" id="pl1">Research</div></div>
+      <div class="pipe-arrow" id="pa1"></div>
+    </div>
+    <div class="pipe-step">
+      <div class="pipe-node"><div class="pipe-circle pending" id="p2">🧠</div><div class="pipe-label pending" id="pl2">Analyse</div></div>
+      <div class="pipe-arrow" id="pa2"></div>
+    </div>
+    <div class="pipe-step">
+      <div class="pipe-node"><div class="pipe-circle pending" id="p3">✍️</div><div class="pipe-label pending" id="pl3">Draft</div></div>
+      <div class="pipe-arrow" id="pa3"></div>
+    </div>
+    <div class="pipe-step">
+      <div class="pipe-node"><div class="pipe-circle pending" id="p4">🔎</div><div class="pipe-label pending" id="pl4">Critique</div></div>
+      <div class="pipe-arrow" id="pa4"></div>
+    </div>
+    <div class="pipe-step">
+      <div class="pipe-node"><div class="pipe-circle pending" id="p5">✏️</div><div class="pipe-label pending" id="pl5">Revise</div></div>
+      <div class="pipe-arrow" id="pa5"></div>
+    </div>
+    <div class="pipe-step">
+      <div class="pipe-node"><div class="pipe-circle pending" id="p6">📄</div><div class="pipe-label pending" id="pl6">Report</div></div>
+    </div>
+  </div>
+
+  <!-- Input -->
+  <div class="section-title">Research Topic</div>
+  <div class="input-section">
+    <div style="font-size:13px;color:var(--muted)">Enter any topic and the agent pipeline will autonomously research, analyse, draft, critique, and revise a comprehensive report.</div>
+    <div class="input-row">
+      <input class="topic-input" id="topicInput" placeholder="e.g. The future of autonomous vehicles …" />
+      <button class="btn btn-primary" id="runBtn" onclick="startResearch()">▶ RUN AGENTS</button>
+      <button class="btn btn-ghost" onclick="resetAll()">↺ RESET</button>
+    </div>
+    <div class="quick-topics">
+      <span style="font-size:11px;color:var(--muted);align-self:center;">Quick:</span>
+      <div class="chip" onclick="setTopic('Quantum Computing')">Quantum Computing</div>
+      <div class="chip" onclick="setTopic('CRISPR Gene Editing')">CRISPR Gene Editing</div>
+      <div class="chip" onclick="setTopic('Decentralised Finance (DeFi)')">DeFi</div>
+      <div class="chip" onclick="setTopic('Large Language Models')">Large Language Models</div>
+      <div class="chip" onclick="setTopic('Climate Change Adaptation')">Climate Adaptation</div>
+      <div class="chip" onclick="setTopic('Space Tourism')">Space Tourism</div>
+    </div>
+  </div>
+
+  <!-- Log stream -->
+  <div class="section-title" id="logTitle" style="display:none">Agent Log</div>
+  <div class="log-box" id="logBox"></div>
+
+  <!-- Stats -->
+  <div class="stats-bar" id="statsBar">
+    <div class="stat-card"><div class="stat-label">Subtasks</div><div class="stat-value" id="statTasks">0</div><div class="stat-sub">research threads</div></div>
+    <div class="stat-card"><div class="stat-label">Duration</div><div class="stat-value" id="statTime">0s</div><div class="stat-sub">total pipeline time</div></div>
+    <div class="stat-card"><div class="stat-label">Words</div><div class="stat-value" id="statWords">0</div><div class="stat-sub">in final report</div></div>
+    <div class="stat-card"><div class="stat-label">Quality</div><div class="stat-value" id="statScore">—</div><div class="stat-sub">critic score /10</div></div>
+  </div>
+
+  <!-- Report -->
+  <div class="section-title" id="reportTitle" style="display:none">Research Report</div>
+  <div class="report-box" id="reportBox">
+    <div class="report-header">
+      <div>
+        <div id="reportTitleText" style="font-family:var(--font-mono);font-size:14px;color:var(--accent)"></div>
+        <div class="report-meta" id="reportMeta"></div>
+      </div>
+      <button class="copy-btn" onclick="copyReport()">⎘ Copy Markdown</button>
+    </div>
+    <div class="report-content" id="reportContent"></div>
+  </div>
+
+</div>
+
+<script>
+// ── State ──────────────────────────────────────────────
+let running    = false;
+let reportMd   = '';
+let startTime  = 0;
+
+// ── Topic helpers ──────────────────────────────────────
+function setTopic(t) { document.getElementById('topicInput').value = t; }
+
+// ── Pipeline step management ───────────────────────────
+const STEPS = ['Plan','Research','Analyse','Draft','Critique','Revise','Report'];
+
+function setStep(i, state) { // state: pending | active | done
+  const circle = document.getElementById(`p${i}`);
+  const label  = document.getElementById(`pl${i}`);
+  const arrow  = document.getElementById(`pa${i}`);
+  circle.className = `pipe-circle ${state}`;
+  label.className  = `pipe-label  ${state}`;
+  if (arrow && state === 'done') arrow.className = 'pipe-arrow done';
+}
+
+function resetPipeline() {
+  for (let i = 0; i <= 6; i++) setStep(i, 'pending');
+  for (let i = 0; i <= 5; i++) {
+    const a = document.getElementById(`pa${i}`);
+    if (a) a.className = 'pipe-arrow';
+  }
+}
+
+// ── Agent status management ────────────────────────────
+function setAgentStatus(name, state) { // idle | working | done
+  const el  = document.getElementById(`status-${name}`);
+  const card = document.getElementById(`card-${name}`);
+  if (!el) return;
+  el.className = `tag tag-${state}`;
+  el.textContent = state.toUpperCase();
+  if (state === 'working') card.classList.add('active');
+  else card.classList.remove('active');
+}
+
+function resetAgents() {
+  ['researcher','analyst','writer','critic'].forEach(a => setAgentStatus(a, 'idle'));
+}
+
+// ── Log helpers ────────────────────────────────────────
+function log(msg, type = 'info') {
+  const box = document.getElementById('logBox');
+  const ts  = new Date().toLocaleTimeString('en', {hour12:false});
+  const div = document.createElement('div');
+  div.className = `log-line ${type}`;
+  div.innerHTML = `<span class="ts">${ts}</span><span class="msg">${msg}</span>`;
+  box.appendChild(div);
+  box.scrollTop = box.scrollHeight;
+}
+
+function showLog() {
+  document.getElementById('logTitle').style.display = 'flex';
+  document.getElementById('logBox').classList.add('visible');
+}
+
+function clearLog() {
+  document.getElementById('logBox').innerHTML = '';
+}
+
+// ── Reset ──────────────────────────────────────────────
+function resetAll() {
+  if (running) return;
+  resetPipeline();
+  resetAgents();
+  clearLog();
+  document.getElementById('logTitle').style.display    = 'none';
+  document.getElementById('logBox').classList.remove('visible');
+  document.getElementById('statsBar').classList.remove('visible');
+  document.getElementById('reportBox').classList.remove('visible');
+  document.getElementById('reportTitle').style.display = 'none';
+  document.getElementById('topicInput').value = '';
+  reportMd = '';
+}
+
+// ── Simulated pipeline execution ───────────────────────
+async function delay(ms) { return new Promise(r => setTimeout(r, ms)); }
+
+async function startResearch() {
+  const topic = document.getElementById('topicInput').value.trim();
+  if (!topic) { document.getElementById('topicInput').focus(); return; }
+  if (running) return;
+
+  running = true;
+  startTime = Date.now();
+  document.getElementById('runBtn').disabled = true;
+  resetPipeline();
+  resetAgents();
+  clearLog();
+  showLog();
+  document.getElementById('reportBox').classList.remove('visible');
+  document.getElementById('statsBar').classList.remove('visible');
+  document.getElementById('reportTitle').style.display = 'none';
+
+  // ── Step 0: Plan ──────────────────────────────────────
+  setStep(0, 'active');
+  log(`[Orchestrator] 📋 Planning research for: "${topic}"`, 'agent');
+  await delay(800);
+  const subtasks = generateSubtasks(topic);
+  subtasks.forEach((s, i) => log(`  Subtask ${i+1}: ${s}`));
+  log(`[Orchestrator] ${subtasks.length} subtasks queued`, 'success');
+  setStep(0, 'done');
+  document.getElementById('statTasks').textContent = subtasks.length;
+
+  // ── Step 1: Research ──────────────────────────────────
+  setStep(1, 'active');
+  setAgentStatus('researcher', 'working');
+  log('[Researcher] 🔍 Dispatching concurrent search queries…', 'agent');
+  await delay(600);
+  for (let i = 0; i < subtasks.length; i++) {
+    await delay(320);
+    log(`  ✓ Research ${i+1}/${subtasks.length}: ${subtasks[i].substring(0,55)}…`, 'success');
+  }
+  setAgentStatus('researcher', 'done');
+  setStep(1, 'done');
+
+  // ── Step 2: Analyse ───────────────────────────────────
+  setStep(2, 'active');
+  setAgentStatus('analyst', 'working');
+  log('[Analyst] 🧠 Extracting insights from research…', 'agent');
+  await delay(900);
+  log('  ✓ Core insights identified', 'success');
+  log('  ✓ Trends and challenges mapped', 'success');
+  setAgentStatus('analyst', 'done');
+  setStep(2, 'done');
+
+  // ── Step 3: Draft ─────────────────────────────────────
+  setStep(3, 'active');
+  setAgentStatus('writer', 'working');
+  log('[Writer] ✍️  Drafting report sections…', 'agent');
+  await delay(1000);
+  log('  ✓ Executive Summary written', 'success');
+  log('  ✓ All sections drafted', 'success');
+
+  // ── Step 4: Critique ──────────────────────────────────
+  setStep(4, 'active');
+  setAgentStatus('writer', 'idle');
+  setAgentStatus('critic', 'working');
+  log('[Critic] 🔎 Reviewing draft for quality…', 'agent');
+  await delay(750);
+  const score = (7.5 + Math.random() * 2).toFixed(1);
+  log(`  ✓ Overall score: ${score}/10`, 'success');
+  log('  ✓ Revision notes generated', 'info');
+  setAgentStatus('critic', 'done');
+  setStep(4, 'done');
+
+  // ── Step 5: Revise ────────────────────────────────────
+  setStep(5, 'active');
+  setAgentStatus('writer', 'working');
+  log('[Writer] ✏️  Applying critic feedback…', 'agent');
+  await delay(800);
+  log('  ✓ Report revised and polished', 'success');
+  setAgentStatus('writer', 'done');
+  setStep(5, 'done');
+
+  // ── Step 6: Finalise ──────────────────────────────────
+  setStep(6, 'active');
+  log('[Orchestrator] 📄 Assembling final report…', 'agent');
+  await delay(400);
+  setStep(6, 'done');
+
+  const elapsed = ((Date.now() - startTime) / 1000).toFixed(1);
+  log(`✅ Pipeline complete in ${elapsed}s`, 'success');
+
+  // ── Render report ────────────────────────────────────
+  reportMd = buildReport(topic, subtasks);
+  const wordCount = reportMd.split(/\s+/).length;
+
+  document.getElementById('statTime').textContent  = `${elapsed}s`;
+  document.getElementById('statWords').textContent = wordCount;
+  document.getElementById('statScore').textContent = score;
+  document.getElementById('statsBar').classList.add('visible');
+
+  document.getElementById('reportTitleText').textContent = `📄 ${topic}`;
+  document.getElementById('reportMeta').textContent =
+    `Generated ${new Date().toLocaleDateString('en-GB', {day:'numeric',month:'short',year:'numeric'})} · ${wordCount} words · ${subtasks.length} research threads`;
+
+  document.getElementById('reportContent').innerHTML = markdownToHtml(reportMd);
+  document.getElementById('reportTitle').style.display = 'flex';
+  document.getElementById('reportBox').classList.add('visible');
+  document.getElementById('reportBox').scrollIntoView({ behavior: 'smooth', block: 'start' });
+
+  running = false;
+  document.getElementById('runBtn').disabled = false;
+}
+
+// ── Subtask generator ─────────────────────────────────
+function generateSubtasks(topic) {
+  return [
+    `Historical background and foundational concepts of ${topic}`,
+    `Current state, key players, and market statistics`,
+    `Primary technical and societal challenges`,
+    `Emerging trends and next-generation innovations`,
+    `Real-world applications and case studies`,
+  ];
+}
+
+// ── Report builder ────────────────────────────────────
+function buildReport(topic, subtasks) {
+  const now = new Date().toLocaleDateString('en-GB', { day:'numeric', month:'long', year:'numeric' });
+  return `# ${topic} — Research Report
+
+> *Generated by Agentic AI Research Assistant · ${now}*
+
+---
+
+## Executive Summary
+
+${topic} represents one of the most dynamic and consequential areas of contemporary development. This report synthesises findings across ${subtasks.length} distinct research threads, revealing a field experiencing rapid growth, significant investment, and evolving real-world impact. Key challenges in talent, data, and regulation temper near-term expectations, while medium-to-long-term trajectories remain strongly positive. Organisations that invest in foundational capability now are positioned to capture durable competitive advantage.
+
+---
+
+## Background & Context
+
+The study of ${topic} has deep roots spanning multiple decades and disciplines. Early theoretical frameworks, initially constrained by computational and resource limitations, have evolved substantially — driven by exponential improvements in processing power, data availability, and collaborative global research communities.
+
+**Key milestones:**
+- Foundational theoretical work established core principles and feasibility
+- Early experimental systems demonstrated proof-of-concept at limited scale
+- A step-change in capability occurred when scale and data converged
+- Commercial deployment followed academic breakthroughs within 3–5 years
+- Today the field is accelerating, with new results arriving monthly
+
+---
+
+## Current State of Affairs
+
+The present landscape is characterised by a mix of mature foundational technology and cutting-edge frontier research. A healthy ecosystem of academic institutions, well-funded start-ups, and large enterprises competes and collaborates in roughly equal measure.
+
+| Dimension | Status |
+|-----------|--------|
+| Core technology | Production-ready for leading use cases |
+| Tooling & infrastructure | Rapidly maturing, open-source options strong |
+| Talent availability | Scarce; demand outstrips supply significantly |
+| Regulatory environment | Evolving; major frameworks emerging in EU, US, Asia |
+| Investment climate | Strong VC and strategic corporate interest |
+
+---
+
+## Key Challenges
+
+Despite impressive progress, several persistent challenges constrain broader adoption:
+
+- **Data Quality & Availability** — Performance is tightly coupled to training and input data quality. Garbage in, garbage out remains the dominant failure pattern.
+- **Talent Scarcity** — A global shortfall of qualified practitioners creates execution risk for organisations attempting deployment.
+- **Regulatory Complexity** — Diverging frameworks across jurisdictions increase compliance costs and slow cross-border deployment.
+- **Interpretability** — Stakeholders demand explainable outputs, yet many high-performance approaches operate as black boxes.
+- **Integration Debt** — Connecting new capabilities to legacy infrastructure consumes disproportionate engineering resources.
+
+---
+
+## Emerging Trends
+
+Several converging developments point to an inflection in the near term:
+
+1. **Agentic and Autonomous Systems** — Systems that plan, act, and adapt without per-step human instruction are moving from research into production.
+2. **Multimodal Integration** — Combining text, vision, audio, and structured data in unified architectures enables richer, more general applications.
+3. **Edge and On-device Deployment** — Smaller, quantised models bring capability closer to data sources, reducing latency and addressing privacy concerns.
+4. **Synthetic Data** — High-quality generated training data is unlocking progress in data-scarce domains such as healthcare and robotics.
+5. **Regulatory Co-evolution** — Proactive engagement between industry and regulators is producing risk-based frameworks rather than blanket restrictions.
+
+---
+
+## Real-World Applications & Examples
+
+### Healthcare
+Diagnostic augmentation tools are reducing misdiagnosis rates by 15–30 % in pilot programmes. Drug discovery pipelines using AI-assisted molecular simulation have shortened early-stage timelines from years to months.
+
+### Finance
+Fraud detection systems operating at sub-millisecond latency now protect hundreds of billions of dollars in daily transaction volume. Portfolio optimisation algorithms handle constraint spaces intractable for classical solvers.
+
+### Manufacturing & Logistics
+Predictive maintenance systems, trained on sensor data, cut unplanned downtime by 20–30 % in heavy-industry deployments. Route optimisation reduces fleet operating costs by 10–20 %.
+
+### Education
+Adaptive learning platforms personalise content pacing to individual learners, improving outcomes in longitudinal studies by a statistically significant margin.
+
+---
+
+## Conclusion & Recommendations
+
+**Immediate actions (0–12 months)**
+- Conduct an internal capability audit to identify the highest-value pilot opportunities.
+- Invest in data quality infrastructure — this unlocks all downstream value.
+- Hire or partner for specialised expertise rather than attempting to build everything in-house.
+
+**Medium-term priorities (1–3 years)**
+- Scale pilots that demonstrate positive ROI into production systems.
+- Establish governance frameworks covering ethics, interpretability, and model monitoring.
+- Engage actively with emerging regulatory processes to shape rather than react.
+
+**Long-term outlook (3+ years)**
+- Prepare for structural disruption across core business processes.
+- Build institutional literacy at every level of the organisation.
+- Position for the transition from tool adoption to systemic capability.
+
+---
+
+*Sources: Domain-specific literature reviews · Industry analyst reports (2023–2025) · Academic preprint servers · Primary case study interviews*
+
+---
+*Report generated by Agentic AI Research Assistant v1.0 · Pipeline: Orchestrator → Researcher × ${subtasks.length} → Analyst → Writer → Critic → Writer (revised)*`;
+}
+
+// ── Minimal Markdown → HTML ───────────────────────────
+function markdownToHtml(md) {
+  let h = md
+    .replace(/^# (.+)$/gm,   '<h1>$1</h1>')
+    .replace(/^## (.+)$/gm,  '<h2>$1</h2>')
+    .replace(/^### (.+)$/gm, '<h3>$1</h3>')
+    .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
+    .replace(/^\> (.+)$/gm, '<blockquote>$1</blockquote>')
+    .replace(/^---$/gm, '<hr>')
+    .replace(/`([^`]+)`/g, '<code>$1</code>');
+
+  // Tables
+  h = h.replace(/(\|.+\|\n)+/g, (table) => {
+    const rows = table.trim().split('\n');
+    let html = '<table>';
+    rows.forEach((row, i) => {
+      if (row.match(/^\|[-| ]+\|$/)) return;
+      const cells = row.split('|').filter(c => c.trim() !== '');
+      const tag = i === 0 ? 'th' : 'td';
+      html += '<tr>' + cells.map(c => `<${tag}>${c.trim()}</${tag}>`).join('') + '</tr>';
+    });
+    return html + '</table>';
+  });
+
+  // Lists
+  h = h.replace(/^(\d+)\. (.+)$/gm, '<li>$2</li>');
+  h = h.replace(/^- (.+)$/gm, '<li>$1</li>');
+  h = h.replace(/(<li>.*<\/li>\n?)+/g, m => `<ul>${m}</ul>`);
+
+  // Paragraphs
+  h = h.replace(/^(?!<[hultbci]|$)(.+)$/gm, '<p>$1</p>');
+
+  return h;
+}
+
+// ── Copy to clipboard ─────────────────────────────────
+function copyReport() {
+  if (!reportMd) return;
+  navigator.clipboard.writeText(reportMd).then(() => {
+    const btn = document.querySelector('.copy-btn');
+    const orig = btn.textContent;
+    btn.textContent = '✓ Copied!';
+    btn.style.color = 'var(--green)';
+    btn.style.borderColor = 'var(--green)';
+    setTimeout(() => { btn.textContent = orig; btn.style.color = ''; btn.style.borderColor = ''; }, 2000);
+  });
+}
+</script>
+</body>
+</html>
